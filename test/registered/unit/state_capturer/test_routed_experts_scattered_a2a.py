@@ -22,29 +22,34 @@ from sglang.test.test_utils import CustomTestCase
 register_cpu_ci(est_time=11, suite="base-a-test-cpu")
 
 
+def _scatter_follows_the_patched_a2a_backend(test_case):
+    """Make is_moe_input_scattered_across_dp_ranks depend only on the patched A2A backend."""
+    patches = (
+        mock.patch.object(
+            moe_utils,
+            "get_moe_a2a_backend",
+            side_effect=lambda: re_mod.get_moe_a2a_backend(),
+        ),
+        mock.patch.object(
+            moe_utils,
+            "should_use_flashinfer_cutlass_moe_fp4_allgather",
+            return_value=False,
+        ),
+        mock.patch.object(
+            moe_utils, "get_parallel", return_value=SimpleNamespace(dwdp_size=1)
+        ),
+    )
+    for patcher in patches:
+        patcher.start()
+        test_case.addCleanup(patcher.stop)
+
+
 class TestGetLocalSliceBackendBranch(CustomTestCase):
     T, L, K = 16, 3, 4
 
     def setUp(self):
         super().setUp()
-        patches = (
-            mock.patch.object(
-                moe_utils,
-                "get_moe_a2a_backend",
-                side_effect=lambda: re_mod.get_moe_a2a_backend(),
-            ),
-            mock.patch.object(
-                moe_utils,
-                "should_use_flashinfer_cutlass_moe_fp4_allgather",
-                return_value=False,
-            ),
-            mock.patch.object(
-                moe_utils, "get_parallel", return_value=SimpleNamespace(dwdp_size=1)
-            ),
-        )
-        for patcher in patches:
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        _scatter_follows_the_patched_a2a_backend(self)
 
     def _capturer(self):
         cap = object.__new__(re_mod.RoutedExpertsCapturer)
@@ -98,7 +103,7 @@ class TestGetLocalSliceBackendBranch(CustomTestCase):
 
     def test_dp_local_a2a_preserves_routes_on_nonzero_dp_rank(self):
         """DP-local routing must not read the zero-filled global-offset region."""
-        for backend in ("flashinfer", "flashinfer_megamoe", "megamoe"):
+        for backend in ("flashinfer_nvlink_one_sided", "flashinfer_megamoe", "megamoe"):
             for can_run_graph in (False, True):
                 with self.subTest(backend=backend, cuda_graph=can_run_graph):
                     cap, buf = self._capturer()
@@ -127,6 +132,10 @@ class TestGetLocalSliceBackendBranch(CustomTestCase):
 
 class TestCaptureRoutedIdsOnly(CustomTestCase):
     TOPK_SIZE = 3
+
+    def setUp(self):
+        super().setUp()
+        _scatter_follows_the_patched_a2a_backend(self)
 
     def _capturer(self):
         cap = object.__new__(re_mod.RoutedExpertsCapturer)

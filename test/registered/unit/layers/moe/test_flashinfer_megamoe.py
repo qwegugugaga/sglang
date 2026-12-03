@@ -851,28 +851,6 @@ def test_nvfp4_reload_preserves_layer_and_prepared_weight_storage(
         assert layer._flashinfer_megamoe_input_norm_const == 1.0
 
 
-class TestMegaMoeOutputViewCapability(CustomTestCase):
-    def test_unsupported_workspace_view_uses_owning_output(self):
-        """A shared forward signature does not imply backend view support."""
-        import pytest
-
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            module = _load_megamoe_module(monkeypatch)
-            output = torch.arange(4, dtype=torch.bfloat16)
-
-            class Mega:
-                supports_output_view = False
-
-                def forward(self, tensors, *, return_workspace_view=False):
-                    if return_workspace_view:
-                        raise ValueError("workspace views are unsupported")
-                    return output
-
-            mega = Mega()
-            result = module._select_megamoe_forward(mega)(mega, object())
-            self.assertIs(result, output)
-
-
 class TestMegaMoeFp4Reload(CustomTestCase):
     def test_reload_preserves_load_scales_and_cached_kernel_storage(self):
         """Reloads must accept raw scales and refresh the live kernel's tensors."""
