@@ -904,7 +904,7 @@ class TestMoeSlotRankReuse(unittest.TestCase):
         pool.pin_memory_available = False
         pool.enable_lora_overlap_loading = False
         pool.max_rank_spaced_layout = False
-        pool.base_model = object()
+        pool.base_model = torch.nn.Identity()
         pool.A_buffer = {
             "gate_up_proj_moe": [torch.zeros(1, experts, 2 * max_rank, hidden)],
             "down_proj_moe": [torch.zeros(1, experts, max_rank, inter)],
@@ -1008,7 +1008,7 @@ class TestMaxRankSpacedDenseLoad(unittest.TestCase):
         pool.pin_memory_available = False
         pool.enable_lora_overlap_loading = False
         pool.max_rank_spaced_layout = True
-        pool.base_model = object()
+        pool.base_model = torch.nn.Identity()
         # Stale contents left by an evicted rank-max_r adapter.
         pool.A_buffer = {"qkv_proj": [torch.full((1, 3 * max_r, hidden), -7.0)]}
         pool.B_buffer = {"qkv_proj": [torch.full((1, out, max_r), -7.0)]}
