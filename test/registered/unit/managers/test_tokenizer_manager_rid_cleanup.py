@@ -698,6 +698,7 @@ class TestOutputStoreFinalization(unittest.IsolatedAsyncioTestCase, CustomTestCa
         state.obj.background = False
         state.obj.return_sampling_mask = True
         state.obj.sampling_logprobs_mode = None
+        state.obj.return_flat_raw_sampling_mask = False
         state.obj.replay_layer_splits = None
         if via_store:
             state.token_output_collector = TokenOutputCollector()

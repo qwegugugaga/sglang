@@ -138,6 +138,8 @@ class TestFlatRawSamplingMask(CustomTestCase):
                     if mode == "support":
                         expected = [v for row in expected for v in row]
                     self.assertEqual(logprobs.tolist(), expected)
+                    key = "output_token_sampling_selected_logprobs"
+                    self.assertEqual(fields.get(key), nested.get(key))
 
     def test_a_request_finished_without_rows_gets_empty_arrays(self):
         state = _make_state(return_flat_raw_sampling_mask=True)

@@ -1932,12 +1932,12 @@ class ServingChatTestCase(CustomTestCase):
         """A response that fails after the tokenizer stored its outputs is never
         sent, so nobody could read or delete the stored objects."""
         error = self.chat.create_error_response("bad reasoning", status_code=500)
-        self.assertIs(self._run_non_streaming(lambda *a: error), error)
+        self.assertIs(self._run_non_streaming(lambda *a, **kw: error), error)
         self.tm.output_store.cleanup_refs.assert_called_once_with(
             [{"backend": "m", "key": "k0", "fields": []}]
         )
 
-        def raise_error(*args):
+        def raise_error(*args, **kwargs):
             raise RuntimeError("encoding failed")
 
         with self.assertRaises(RuntimeError):
@@ -1946,7 +1946,7 @@ class ServingChatTestCase(CustomTestCase):
 
     def test_chat_success_keeps_the_stored_outputs(self):
         response = Mock(spec=ChatCompletionResponse)
-        self.assertIs(self._run_non_streaming(lambda *a: response), response)
+        self.assertIs(self._run_non_streaming(lambda *a, **kw: response), response)
         self.tm.output_store.cleanup_refs.assert_not_called()
 
     def test_validate_request_rejects_flat_output_top_logprobs_without_meta_info(

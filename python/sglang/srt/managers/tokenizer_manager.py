@@ -573,18 +573,20 @@ def _add_sampling_mask_to_meta_info(
     *,
     output_ids: Sequence[int],
 ):
+    support_logprobs = state.obj.sampling_logprobs_mode == "support"
+    collector = state.token_output_collector
+    flat = collector is None and state.obj.return_flat_raw_sampling_mask
     if chunk is not None:
-        support_logprobs = state.obj.sampling_logprobs_mode == "support"
         # The sampled tokens' logprobs, one per token, always stay in meta_info;
         # only the support-sized rows move to the output store.
         if support_logprobs:
             state.output_token_sampling_selected_logprobs.extend(
                 chunk.selected_logprobs(output_ids).tolist()
             )
-            meta_info["output_token_sampling_selected_logprobs"] = (
-                state.output_token_sampling_selected_logprobs
-            )
-        collector = state.token_output_collector
+            if not flat:
+                meta_info["output_token_sampling_selected_logprobs"] = (
+                    state.output_token_sampling_selected_logprobs
+                )
         if collector is not None:
             collector.add_sampling_mask(chunk)
             if not support_logprobs:
@@ -592,7 +594,7 @@ def _add_sampling_mask_to_meta_info(
                 meta_info["output_token_sampling_logprobs"] = (
                     state.output_token_sampling_logprobs
                 )
-        elif state.obj.return_flat_raw_sampling_mask:
+        elif flat:
             state.output_token_sampling_mask_chunks.append(chunk)
         else:
             masks, logprobs = chunk.to_lists(support_logprobs=support_logprobs)
@@ -613,6 +615,10 @@ def _add_sampling_mask_to_meta_info(
                 return_b64=state.obj.return_flat_raw_sampling_mask_b64,
             )
         )
+        if flat and support_logprobs:
+            meta_info["output_token_sampling_selected_logprobs"] = (
+                state.output_token_sampling_selected_logprobs
+            )
 
 
 class InputFormat(Enum):
