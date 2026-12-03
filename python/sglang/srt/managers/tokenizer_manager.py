@@ -333,11 +333,6 @@ class ReqState:
     # Held at generate_request's pause gate; an abort_all leaves it to run
     # after the pause.
     waiting_at_pause_gate: bool = False
-    # An abort matched this rid while the request was still tokenizer-held
-    # (parked at the pause gate / model-update lock / tokenization). The
-    # scheduler never saw the rid, so the dispatch path must resolve the
-    # request as aborted instead of sending it.
-    abort_before_dispatch: bool = False
 
     # Prevent duplicate releases after completion or ownership transfer.
     lora_released: bool = False
@@ -2122,38 +2117,10 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
             )
         )
 
-    def _abort_instead_of_dispatch(
-        self,
-        tokenized_obj: Union[TokenizedGenerateReqInput, TokenizedEmbeddingReqInput],
-    ) -> bool:
-        """Resolve a request whose rid an abort matched while it was still
-        tokenizer-held (see abort_request): the scheduler never saw the rid, so
-        it must be finished here instead of dispatched. Returns True if the
-        request was aborted."""
-        state = self.rid_to_state.get(tokenized_obj.rid)
-        if (
-            state is None
-            or not state.abort_before_dispatch
-            or is_health_check_generate_req(tokenized_obj)
-        ):
-            return False
-        self._handle_abort_req(
-            AbortReq(
-                rid=tokenized_obj.rid,
-                abort_message="Aborted by AbortReq before dispatch to scheduler",
-            )
-        )
-        dispatch_ready = self.encoder_dispatch_ready.pop(tokenized_obj.rid, None)
-        if dispatch_ready is not None:
-            dispatch_ready.set()
-        return True
-
     async def _send_one_request(
         self,
         tokenized_obj: Union[TokenizedGenerateReqInput, TokenizedEmbeddingReqInput],
     ):
-        if self._abort_instead_of_dispatch(tokenized_obj):
-            return
         prepared_mm_items = []
         prepared_embeds = []
         dispatched = False
@@ -2271,13 +2238,6 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
         ],
     ):
         """Send a batch of tokenized requests as a single batched request to the scheduler."""
-        tokenized_objs = [
-            tokenized_obj
-            for tokenized_obj in tokenized_objs
-            if not self._abort_instead_of_dispatch(tokenized_obj)
-        ]
-        if not tokenized_objs:
-            return
         prepared_mm_items = []
         prepared_embeds = []
         dispatched = False
@@ -2794,18 +2754,6 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
                 state.abort_sent = True
             elif get_serving().tokenizer_worker_num == 1:
                 return
-        # A matching request can still be tokenizer-held: rid_to_state is
-        # populated in _init_req_state, several awaits (pause gate,
-        # model_update_lock, tokenization) before the scheduler learns the rid
-        # in _send_one_request. The scheduler-side abort cannot match those, so
-        # flag them here; the dispatch path resolves flagged requests as
-        # aborted instead of sending them. Already-dispatched requests are
-        # unaffected (the flag is only read at dispatch).
-        for tracked_rid, tracked_state in self.rid_to_state.items():
-            if abort_all or (
-                tracked_rid.startswith(rid) if prefix else tracked_rid == rid
-            ):
-                tracked_state.abort_before_dispatch = True
         req = AbortReq(rid=rid, abort_all=abort_all, prefix=prefix)
         try:
             self._dispatch_to_scheduler(req)
@@ -2818,6 +2766,11 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
             # rest, except those a pause holds, so they are not dispatched.
             for pending in self.rid_to_state.values():
                 if not pending.dispatched and not pending.waiting_at_pause_gate:
+                    pending.abort_sent = True
+        elif prefix:
+            # Likewise for the matching requests the scheduler has not received.
+            for pending_rid, pending in self.rid_to_state.items():
+                if not pending.dispatched and pending_rid.startswith(rid):
                     pending.abort_sent = True
         if self.enable_metrics:
             # TODO: also use custom_labels from the request
