@@ -92,6 +92,7 @@ def test_scheduler_ingress_reports_the_port_it_bound(monkeypatch):
         dp_size=1,
         scheduler_ports=[0],
         progress_endpoint=None,
+        cancel_endpoint=None,
         scheduler_endpoint_for=lambda replica: "tcp://127.0.0.1:0",
     )
     with pytest.raises(_Stop):
