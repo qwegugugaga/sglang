@@ -195,6 +195,7 @@ def _pool(module_path, wrapper, full_rows, max_rank):
     pool.strict_loading = True
     pool.pin_memory_available = False
     pool.enable_lora_overlap_loading = False
+    pool.max_rank_spaced_layout = False
     pool.experts_shared_outer_loras = False
     pool.base_model = torch.nn.Identity()
     pool.lora_added_tokens_size = 0

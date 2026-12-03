@@ -1422,17 +1422,21 @@ class LoRAMemoryPool:
                     f"tp{self.tp_rank}",
                 )
 
+            a_row_stride = (
+                self.max_lora_rank if self.max_rank_spaced_layout else lora_rank
+            )
             for name, (a_writes, b_writes) in fused_member_writes.items():
                 self._load_fused_member_writes(
                     a_view=self.A_buffer[name][layer_id][
                         buffer_id,
-                        : lora_rank * get_stacked_multiply(name, self.base_model),
+                        : a_row_stride * get_stacked_multiply(name, self.base_model),
                         :,
                     ],
                     b_buffer=self.B_buffer[name][layer_id][buffer_id],
                     a_writes=a_writes,
                     b_writes=b_writes,
                     lora_rank=lora_rank,
+                    a_row_stride=a_row_stride,
                     pinned_layer_weights=pinned_layer_weights,
                     load_lora_weight_tensor=load_lora_weight_tensor,
                 )
@@ -1929,6 +1933,7 @@ class LoRAMemoryPool:
         a_writes: list,
         b_writes: list,
         lora_rank: int,
+        a_row_stride: int,
         pinned_layer_weights: Dict[str, torch.Tensor],
         load_lora_weight_tensor,
     ) -> None:
@@ -1938,9 +1943,8 @@ class LoRAMemoryPool:
             weight = self._get_maybe_cached_weight_for_transfer(
                 pinned_layer_weights, cache_key, weight
             )
-            load_lora_weight_tensor(
-                a_view[slot * lora_rank : (slot + 1) * lora_rank], weight
-            )
+            a_start = slot * a_row_stride
+            load_lora_weight_tensor(a_view[a_start : a_start + lora_rank], weight)
         b_view = b_buffer[:, :lora_rank]
         load_lora_weight_tensor(b_view, None)
         for row_offset, weight, cache_key in b_writes:
