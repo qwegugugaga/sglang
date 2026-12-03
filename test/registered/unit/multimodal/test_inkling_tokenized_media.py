@@ -135,7 +135,7 @@ class TestInklingTokenSpace(CustomTestCase):
             mm_process_config={},
             mm_feature_transport="cpu",
             mm_preprocess_cache_size_mb=0,
-            disable_fast_image_processor=True,
+            image_processor_backend="pil",
             mm_processor_worker_num=1,
             enable_token_space_processor=True,
         )
