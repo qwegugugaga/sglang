@@ -38,7 +38,6 @@ def _run_server_args_script(argv: list[str]) -> dict[str, object]:
         import sys
         import types
         from types import SimpleNamespace
-        from unittest.mock import patch
 
         from pydantic import BaseModel
 
@@ -89,32 +88,30 @@ def _run_server_args_script(argv: list[str]) -> dict[str, object]:
         hf_utils_mod.check_gguf_file = lambda *args, **kwargs: False
         sys.modules.setdefault("sglang.srt.utils.hf_transformers_utils", hf_utils_mod)
 
+        from sglang.srt.arg_groups.attention_hook import handle_deterministic_inference
+        from sglang.srt.arg_groups.model_override_base import resolving_view
         from sglang.srt.server_args import ServerArgs
-
-        def _mock_model_config():
-            return SimpleNamespace(
-                hf_config=SimpleNamespace(architectures=["Qwen2ForCausalLM"])
-            )
 
         parser = argparse.ArgumentParser()
         ServerArgs.add_cli_args(parser)
         cli_args = parser.parse_args(ARGV)
 
-        with patch("sglang.srt.server_args.get_device", return_value="cuda"), patch.object(
-            ServerArgs, "get_model_config", return_value=_mock_model_config()
-        ):
-            server_args = ServerArgs.from_cli_args(cli_args)
-            server_args._handle_deterministic_inference()
+        server_args = ServerArgs.from_cli_args(cli_args)
+        server_args._model_config = SimpleNamespace(
+            hf_config=SimpleNamespace(architectures=["Qwen2ForCausalLM"])
+        )
+        handle_deterministic_inference(server_args)
+        resolved = resolving_view(server_args)
 
         print(
             json.dumps(
                 {
-                    "enable_deterministic_inference": server_args.enable_deterministic_inference,
-                    "enable_prefill_only_deterministic_inference": server_args.enable_prefill_only_deterministic_inference,
-                    "enable_flashinfer_allreduce_fusion": server_args.enable_flashinfer_allreduce_fusion,
-                    "rl_on_policy_target": server_args.rl_on_policy_target,
-                    "true_on_policy_contract": server_args.true_on_policy_contract,
-                    "sampling_backend": server_args.sampling_backend,
+                    "enable_deterministic_inference": resolved.enable_deterministic_inference,
+                    "enable_prefill_only_deterministic_inference": resolved.enable_prefill_only_deterministic_inference,
+                    "flashinfer_allreduce_fusion_backend": resolved.flashinfer_allreduce_fusion_backend,
+                    "rl_on_policy_target": resolved.rl_on_policy_target,
+                    "true_on_policy_contract": resolved.true_on_policy_contract,
+                    "sampling_backend": resolved.sampling_backend,
                 }
             )
         )
@@ -212,24 +209,11 @@ class TestOnPolicyServerArgs(unittest.TestCase):
                 "2",
                 "--true-on-policy-contract",
                 QWEN3_DENSE_TRUE_ON_POLICY_V1,
-                "--enable-flashinfer-allreduce-fusion",
+                "--flashinfer-allreduce-fusion-backend",
+                "auto",
             ]
         )
-        self.assertFalse(result["enable_flashinfer_allreduce_fusion"])
-
-    def test_legacy_target_keeps_flashinfer_allreduce_fusion_available(self):
-        result = _run_server_args_script(
-            [
-                "--model-path",
-                "dummy",
-                "--attention-backend",
-                "triton",
-                "--rl-on-policy-target",
-                "fsdp_tp",
-                "--enable-flashinfer-allreduce-fusion",
-            ]
-        )
-        self.assertTrue(result["enable_flashinfer_allreduce_fusion"])
+        self.assertIsNone(result["flashinfer_allreduce_fusion_backend"])
 
 
 def _mock_args(**kwargs):

@@ -42,10 +42,7 @@ from sglang.srt.environ import envs
 from sglang.srt.layers.attention.linear.utils import pp_spec_stable_rows_enabled
 from sglang.srt.model_executor.cuda_graph_config import Backend, Phase, with_phase
 from sglang.srt.runtime_context import get_platform
-from sglang.srt.true_on_policy.contracts import (
-    resolve_true_on_policy_runtime_policy,
-    validate_true_on_policy_contract,
-)
+from sglang.srt.true_on_policy.contracts import validate_true_on_policy_contract
 from sglang.srt.utils.common import (
     parse_connector_type,
 )
@@ -634,22 +631,6 @@ def handle_deterministic_inference(server_args: Any):
         )
         # For VLM
         envs.SGLANG_VLM_CACHE_SIZE_MB.set(0)
-
-        if (
-            resolve_true_on_policy_runtime_policy(
-                cfg
-            ).disable_flashinfer_allreduce_fusion
-            and cfg.enable_flashinfer_allreduce_fusion
-        ):
-            declare_resolution(
-                server_args,
-                "_handle_deterministic_inference",
-                enable_flashinfer_allreduce_fusion=False,
-            )
-            logger.warning(
-                "Disable flashinfer allreduce fusion because of "
-                "true_on_policy_contract with TP rollout."
-            )
 
     if cfg.enable_deterministic_inference:
         envs.SGLANG_ENABLE_DETERMINISTIC_INFERENCE.set("1")
