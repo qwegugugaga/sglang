@@ -8,8 +8,8 @@ from sglang.srt.layers.quantization.marlin_utils_fp4 import (
     prepare_moe_mxfp4_layer_for_marlin,
 )
 from sglang.srt.layers.quantization.mxfp4 import Mxfp4MoEMethod
-from sglang.srt.utils.weight_checker import _build_quantized_set
-from sglang.srt.utils.weight_checker_comparator import (
+from sglang.srt.model_executor.weight_checker import _build_quantized_set
+from sglang.srt.model_executor.weight_checker_comparator import (
     Mxfp4MarlinComparable,
     compare_weights,
     select_comparable_weight,
